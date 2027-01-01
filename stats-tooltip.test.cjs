@@ -39,4 +39,23 @@ for (const [minutes,expected] of [[0,'12:00 AM'],[720,'12:00 PM']]) {
  window.testChart(svg,[{day:'2026-11-04',finish:{day:'2026-11-04',minutes,zone:'Asia/Shanghai'}}],'finish');
  svg.children.find(n=>n.attrs.class==='stats-finish-target stats-mark').events.focus();assert.equal(tooltip.textContent,`Nov 4 · ${expected}`);
 }
+svg.clientHeight = 420;
+const finishRow = minutes => ({day:'2026-11-04',finish:{day:'2026-11-04',minutes,zone:'Asia/Shanghai'}});
+const axisLabels = () => svg.children.filter(n=>n.attrs.class==='stats-axis-label' && n.attrs['text-anchor']==='end');
+const gridlines = () => svg.children.filter(n=>n.attrs.class==='stats-gridline');
+const pointYs = () => svg.children.filter(n=>n.attrs.class==='stats-finish-target stats-mark').map(n=>Number(n.children[1].attrs.cy));
+window.testChart(svg,[finishRow(22*60+24),finishRow(0),finishRow(60)],'finish');
+assert.deepEqual(axisLabels().map(n=>n.textContent),['6 PM','7 PM','8 PM','9 PM','10 PM','11 PM','12 AM (+1)','1 AM (+1)','2 AM (+1)','3 AM (+1)']);
+assert.equal(gridlines().filter(n=>n.attrs['stroke-dasharray']).length,1);
+const gridY = gridlines().map(n=>Number(n.attrs.y1));
+for(let i=1;i<gridY.length;i++) assert(Math.abs((gridY[i-1]-gridY[i])-40)<1e-8,'Hourly spacing must be uniform');
+const eveningYs = pointYs();
+assert(eveningYs[0]>eveningYs[1] && eveningYs[1]>eveningYs[2],'After-midnight points must remain above evening points');
+window.testChart(svg,[finishRow(7*60+35),finishRow(22*60)],'finish');
+assert.equal(axisLabels()[0].textContent,'7 AM','Axis expands to include earlier finish times');
+assert.equal(pointYs().length,2,'Earlier finish times are never clipped');
+svg.clientHeight = 220;
+window.testChart(svg,[finishRow(7*60+35),finishRow(22*60)],'finish');
+assert.equal(axisLabels()[0].textContent,'6 AM','Compact charts use uniform three-hour ticks when the range expands');
+assert.equal(axisLabels().at(-1).textContent,'3 AM (+1)');
 console.log('Finish tooltip passed: recorded local time, hover, tap, focus, dismissal, boundary placement and missing history.');
