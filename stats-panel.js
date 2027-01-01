@@ -248,6 +248,22 @@
     if (text !== undefined) node.textContent = String(text);
     return node;
   }
+  function finishChartMinutes(finish) {
+    if (!Number.isFinite(finish?.minutes)) return undefined;
+    return finish.minutes < 180 ? finish.minutes + 1440 : finish.minutes;
+  }
+  function finishAxis(rows, height) {
+    const latest = 27 * 60;
+    const earliest = Math.min(18 * 60, ...rows.map(row => finishChartMinutes(row.finish)).filter(Number.isFinite));
+    const hourlyMin = Math.floor(earliest / 60) * 60;
+    const step = height / ((latest - hourlyMin) / 60) >= 16 ? 60 : 180;
+    return { min: Math.floor(earliest / step) * step, max: latest, step };
+  }
+  function finishAxisLabel(minutes) {
+    const hour = Math.floor(minutes / 60) % 24;
+    const suffix = minutes >= 1440 ? ' (+1)' : '';
+    return `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}${suffix}`;
+  }
   function chart(svg,rows,type) {
     const width = Math.max(210,svg.clientWidth || 700), height = Math.max(120,svg.clientHeight || (width < 480 ? 260 : 300));
     const left = 74, right = 24, top = 22, bottom = 38;
@@ -255,12 +271,20 @@
     hideTooltip();
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`); svg.replaceChildren();
     const maxCount = Math.max(0,...rows.map(row=>row.count || 0));
-    const max = type === 'finish'?1440:type === 'rate'?100:Math.max(4,Math.ceil(maxCount/4)*4);
-    const y = value => top+h*(1-value/max), x = index => left+(index+.5)*w/rows.length;
-    for (let tick=0;tick<=4;tick++) {
-      const value = max*tick/4;
-      svg.append(element('line',{x1:left,x2:width-right,y1:y(value),y2:y(value),class:'stats-gridline'}));
-      const label = type === 'finish'?['12 AM','6 AM','12 PM','6 PM','12 AM (+1)'][tick]:`${value}${type === 'rate'?'%':''}`;
+    const axis = type === 'finish' ? finishAxis(rows,h) : null;
+    const min = axis?.min ?? 0;
+    const max = axis?.max ?? (type === 'rate'?100:Math.max(4,Math.ceil(maxCount/4)*4));
+    const tickStep = axis?.step ?? max/4;
+    const y = value => top+h*(1-(value-min)/(max-min)), x = index => left+(index+.5)*w/rows.length;
+    const valueForRow = row => type === 'rate' ? row.rate?.percent : finishChartMinutes(row.finish);
+    if (axis) {
+      svg.append(element('rect',{x:left,y:top,width:w,height:y(1440)-top,fill:'var(--accent)',opacity:0.08,'pointer-events':'none'}));
+    }
+    for (let value=min;value<=max;value+=tickStep) {
+      const gridline = element('line',{x1:left,x2:width-right,y1:y(value),y2:y(value),class:'stats-gridline'});
+      if (axis && value===1440) gridline.setAttribute('stroke-dasharray','5 4');
+      svg.append(gridline);
+      const label = axis ? finishAxisLabel(value) : `${value}${type === 'rate'?'%':''}`;
       svg.append(element('text',{x:left-9,y:y(value)+4,'text-anchor':'end',class:'stats-axis-label'},label));
     }
     const ticks = Math.max(2,Math.min(rows.length,Math.floor(w/70)));
@@ -294,13 +318,13 @@
     }
     let path = '', connected = false;
     rows.forEach((row,index) => {
-      const value = type === 'rate' ? row.rate?.percent : row.finish?.minutes;
+      const value = valueForRow(row);
       if (value === undefined) { connected=false; return; }
       path += `${connected?' L':' M'}${x(index)} ${y(value)}`; connected=true;
     });
     svg.append(element('path',{d:path,class:'stats-line'}));
     rows.forEach((row,index) => {
-      const value = type === 'rate' ? row.rate?.percent : row.finish?.minutes;
+      const value = valueForRow(row);
       if (value === undefined) return;
       const label = type === 'rate' ? `${dateLabel(row.day)} · ${rateLabel(row.rate)}`
         : `${dateLabel(row.day)} · Finished ${dateLabel(row.finish.day)} at ${clock(row.finish)} (${row.finish.zone})`;
