@@ -47,7 +47,7 @@ class Node {
  assert.equal(stage.children.length,0,'No stale overlay survives the last transition');
  motion.matches=true;tabs[0].events.click();assert.equal(stage.children.length,0);assert(!get('stats-finish-panel').hidden);assert.equal(get('stats-finish-panel').inert,false);
  assert.equal(get('stats-finish-chart').attrs.viewBox,'0 0 700 220','Chart geometry follows available slot height');
- for(const type of ['finish','bonus','rate'])assert.equal(get(`stats-${type}-chart`).children[0].attrs.x1,'74','All charts share the same plot gutter');
+ for(const type of ['finish','bonus','rate'])assert.equal(get(`stats-${type}-chart`).children.find(node=>node.attrs.class==='stats-gridline').attrs.x1,'74','All charts share the same plot gutter');
  motion.matches=false;tabs[1].events.click();tabs[2].events.click();events.resize();paint();paint();
  assert.equal(stage.children.length,0);assert(!get('stats-rate-panel').hidden);assert.equal(get('stats-rate-panel').inert,false,'Resize preserves the last queued selection without stale layers');
 
